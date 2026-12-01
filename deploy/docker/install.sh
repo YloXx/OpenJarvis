@@ -218,6 +218,28 @@ fi
 [ -n "$PORT" ] && env_set OPENJARVIS_PORT "$PORT"
 [ -n "$BIND" ] && env_set OPENJARVIS_BIND "$BIND"
 
+# Docker Desktop on a Mac runs containers in a VM whose vCPUs include the
+# efficiency cores. Ollama starts one CPU thread per vCPU, and once threads
+# land on E-cores generation collapses (M4 Pro, 10P+4E: 10 threads ~80
+# tokens/s, 14 threads ~0.5 tokens/s). Use the performance cores, leaving two
+# vCPUs for the VM and the server. A value already in .env is kept.
+if [ "$(uname -s)" = "Darwin" ] && [ -z "$(env_get JARVIS_NUM_THREAD)" ]; then
+    perf_cores="$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null ||
+        sysctl -n hw.physicalcpu 2>/dev/null || echo 0)"
+    vm_cpus="$(docker info --format '{{.NCPU}}' 2>/dev/null || echo 0)"
+    case "$perf_cores$vm_cpus" in
+    *[!0-9]* | "") ;;
+    *)
+        threads="$perf_cores"
+        [ "$vm_cpus" -gt 0 ] && [ "$threads" -gt $((vm_cpus - 2)) ] && threads=$((vm_cpus - 2))
+        if [ "$threads" -ge 1 ]; then
+            say "Limiting Ollama to $threads CPU threads (performance cores)"
+            env_set JARVIS_NUM_THREAD "$threads"
+        fi
+        ;;
+    esac
+fi
+
 case "$GPU" in
 nvidia) env_set COMPOSE_FILE "docker-compose.yml:docker-compose.gpu.nvidia.yml" ;;
 rocm) env_set COMPOSE_FILE "docker-compose.yml:docker-compose.gpu.rocm.yml" ;;

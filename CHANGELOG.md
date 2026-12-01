@@ -80,6 +80,13 @@ stack with `mss`/`Pillow` fallbacks on other platforms. Adds the
 
 ### Fixed
 
+**CPU inference in Docker Desktop on a Mac was ~150x too slow.** Ollama starts
+one thread per VM CPU, and Docker Desktop's VM exposes the efficiency cores as
+ordinary CPUs; with threads on them a 2B model generated under 1 token/s on an
+M4 Pro instead of ~80. The Ollama engine now sends `num_thread` from
+`JARVIS_NUM_THREAD`, and `install.sh` sets it to the performance-core count on
+macOS.
+
 **NVIDIA's hosted NIM API was contacted, and picked, without a key.** NIM
 answers `/v1/models` without authentication, so engine discovery counted it as
 healthy on every install: the server polled `integrate.api.nvidia.com`, listed

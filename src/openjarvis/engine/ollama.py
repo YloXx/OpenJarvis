@@ -83,6 +83,22 @@ def _default_num_ctx() -> int:
         return 16384
 
 
+def _default_num_thread() -> int | None:
+    """CPU threads per Ollama request, from ``JARVIS_NUM_THREAD``.
+
+    Unset leaves the choice to Ollama, which starts one thread per visible
+    CPU. In a Docker Desktop VM on Apple Silicon that includes the efficiency
+    cores, and generation slows down by two orders of magnitude;
+    ``deploy/docker/install.sh`` sets the performance-core count here.
+    Invalid or non-positive values are ignored.
+    """
+    try:
+        value = int(os.environ.get("JARVIS_NUM_THREAD", ""))
+    except ValueError:
+        return None
+    return value if value > 0 else None
+
+
 def _ollama_request_options(
     *,
     temperature: float,
@@ -100,6 +116,11 @@ def _ollama_request_options(
         options["num_ctx"] = _default_num_ctx()
     if kwargs.get("num_gpu") is not None:
         options["num_gpu"] = int(kwargs["num_gpu"])
+    num_thread = kwargs.get("num_thread")
+    if num_thread is None:
+        num_thread = _default_num_thread()
+    if num_thread is not None:
+        options["num_thread"] = int(num_thread)
     return options
 
 

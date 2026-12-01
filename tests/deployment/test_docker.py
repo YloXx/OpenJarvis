@@ -410,6 +410,21 @@ class TestComposeInstall:
             extras = match.group(1).split()
             assert "server" in extras and "inference-cloud" in extras, name
 
+    def test_installer_limits_ollama_threads_on_macos(self):
+        # Docker Desktop's VM exposes the efficiency cores as ordinary vCPUs;
+        # Ollama's one-thread-per-vCPU default made a 2B model ~150x slower on
+        # an M4 Pro. The installer pins JARVIS_NUM_THREAD (read per request by
+        # the Ollama engine) to the performance cores, without overriding a
+        # value the user set.
+        script = (DOCKER_DIR / "install.sh").read_text()
+        assert "hw.perflevel0.physicalcpu" in script
+        assert '[ -z "$(env_get JARVIS_NUM_THREAD)" ]' in script
+        assert "env_set JARVIS_NUM_THREAD" in script
+        assert "JARVIS_NUM_THREAD" in (DOCKER_DIR / ".env.example").read_text()
+        # .env reaches the server, which is where the variable is read.
+        env_files = self._compose()["services"]["jarvis"]["env_file"]
+        assert any(f["path"] == ".env" for f in env_files)
+
     def test_install_script_is_executable_and_valid_bash(self):
         import os
         import shutil

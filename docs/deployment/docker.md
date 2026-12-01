@@ -97,6 +97,7 @@ tokens) can be added there too.
 | `OPENJARVIS_API_KEY` | – (required) | Bearer key for `/v1/*` and `/api/*` |
 | `OPENJARVIS_MODEL` | `qwen3.5:2b` | Default model served by OpenJarvis |
 | `OLLAMA_PULL` | `$OPENJARVIS_MODEL` | Space-separated models to pre-pull; empty skips pulling |
+| `JARVIS_NUM_THREAD` | unset (Ollama picks one per vCPU) | CPU threads per Ollama request. `install.sh` sets it on macOS (see below) |
 | `OPENJARVIS_BIND` | `127.0.0.1` | Host interface for the web UI + API |
 | `OPENJARVIS_PORT` | `1337` | Host port for the web UI + API |
 | `OLLAMA_PORT` | `11434` | Host port for Ollama (always loopback) |
@@ -208,6 +209,18 @@ server container. The bundled Ollama service keeps the CPU image; for GPU
 inference through Ollama on AMD, switch its image to Ollama's `-rocm` variant
 and give it the same devices.
 
+### macOS (Docker Desktop)
+
+Containers cannot use the Apple GPU, so models run on the CPU inside Docker
+Desktop's VM. Ollama starts one thread per VM CPU, and those include the
+efficiency cores: on an M4 Pro (10 performance + 4 efficiency cores) a 2B
+model generates about 80 tokens/s with 10 threads, but under 1 token/s with
+14. `install.sh` therefore sets `JARVIS_NUM_THREAD` in `.env` to the number of
+performance cores (keeping two VM CPUs free). To change it, edit `.env` and run
+`docker compose up -d`. Give Docker Desktop at least 8 GB of memory
+(**Settings → Resources**); note that applying a resource change restarts every
+container.
+
 ## Standalone Image
 
 Build the image from the repository root:
@@ -302,3 +315,4 @@ server is ready.
 | `permission denied ... docker.sock` | Add your user to the `docker` group (log out and back in) or use `sudo` |
 | `env_file ... required` / unknown key errors | Docker Compose is older than 2.24; update it |
 | Web UI shows 401 errors | Paste the key from `.env` under **Settings → API key** |
+| Replies take minutes; `ollama` uses all CPUs | Too many CPU threads (common on Docker Desktop): set `JARVIS_NUM_THREAD` to your performance-core count in `.env`, then `docker compose up -d` |
