@@ -77,7 +77,7 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.nvidia.yml up -d --bu
 | Service | Port (host) | Description |
 |---|---|---|
 | `jarvis` | `127.0.0.1:1337` | OpenJarvis API server (OpenAI-compatible `/v1`) and web UI |
-| `ollama` | `127.0.0.1:11434` | Ollama inference engine. Loopback only: Ollama has no authentication |
+| `ollama` | – (not published) | Ollama inference engine, reachable only on the internal Compose network. See [Ollama from the host](#ollama-from-the-host) |
 | `ollama-pull` | – | One-shot job that pulls missing models, then exits |
 
 `jarvis` starts only after Ollama is healthy and `ollama-pull` has finished,
@@ -100,7 +100,9 @@ tokens) can be added there too.
 | `JARVIS_NUM_THREAD` | unset (Ollama picks one per vCPU) | CPU threads per Ollama request. `install.sh` sets it on macOS (see below) |
 | `OPENJARVIS_BIND` | `127.0.0.1` | Host interface for the web UI + API |
 | `OPENJARVIS_PORT` | `1337` | Host port for the web UI + API |
-| `OLLAMA_PORT` | `11434` | Host port for Ollama (always loopback) |
+| `OLLAMA_PORT` | `11434` | Host port for Ollama, only with `docker-compose.ollama-port.yml` (always loopback) |
+| `OLLAMA_NO_CLOUD` | `1` | Ollama cloud models and ollama.com cloud features off; `0` allows them |
+| `OPENJARVIS_DEFAULT_TOOLS` | `think,calculator` | Agent tools when `config.toml` sets none. Add `web_search` to opt in (sends queries to an external search API); empty disables all tools |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | – | Enable cloud models next to the local ones |
 | `OPENJARVIS_EXTRAS` | `server inference-cloud inference-google` | Optional-dependency groups baked into the image (build time; must include `server`) |
 | `OPENJARVIS_IMAGE` | `openjarvis:local` | Image tag to build/run (`openjarvis:local-cuda` / `-rocm` for the GPU variants) |
@@ -108,6 +110,33 @@ tokens) can be added there too.
 
 After changing `.env`, apply it with `docker compose up -d` (add `--build`
 when you changed `OPENJARVIS_EXTRAS`).
+
+### Privacy defaults
+
+The stack keeps everything on this machine unless you opt in:
+
+- Ollama has no published port (see below), and `OLLAMA_NO_CLOUD=1` turns
+  off its cloud features. It still downloads models from `registry.ollama.ai`
+  when one is missing.
+- The agent's `web_search` tool is not enabled, because it sends queries to
+  You.com (with a DuckDuckGo fallback). Opt in with
+  `OPENJARVIS_DEFAULT_TOOLS=think,calculator,web_search`.
+- Telemetry analytics and the savings leaderboard are off; the image has no
+  update check.
+
+### Ollama from the host
+
+Ollama has no authentication, and inside its container it accepts any `Host`
+header, so a web page you visit could reach even a loopback-only port through
+DNS rebinding. The jarvis container talks to Ollama over the internal Compose
+network, so no host port is published. Manage models with
+`docker compose exec ollama ollama ...`. If a host-side tool needs the API,
+add the opt-in override, which publishes it on `127.0.0.1` only:
+
+```bash
+# in deploy/docker/.env
+COMPOSE_FILE=docker-compose.yml:docker-compose.ollama-port.yml
+```
 
 ### Reaching OpenJarvis from other devices
 

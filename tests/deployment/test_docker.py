@@ -386,10 +386,32 @@ class TestComposeInstall:
         assert "OPENJARVIS_PORT=1337" in (DOCKER_DIR / ".env.example").read_text()
         assert 'port="${port:-1337}"' in (DOCKER_DIR / "install.sh").read_text()
 
-    def test_ollama_only_published_on_loopback(self):
-        # Ollama has no authentication; it must not be exposed on the network.
-        for port in self._compose()["services"]["ollama"]["ports"]:
-            assert str(port).startswith("127.0.0.1:"), port
+    def test_ollama_not_published_by_default(self):
+        # Ollama has no authentication and, bound to 0.0.0.0 in its container,
+        # accepts any Host header: even a loopback mapping is reachable from a
+        # browser page through DNS rebinding. jarvis uses the Compose network.
+        import yaml
+
+        assert "ports" not in self._compose()["services"]["ollama"]
+        assert "http://ollama:11434" in str(self._compose()["services"]["jarvis"])
+        # The opt-in override publishes it on loopback only.
+        override = yaml.safe_load(
+            (DOCKER_DIR / "docker-compose.ollama-port.yml").read_text()
+        )
+        ports = override["services"]["ollama"]["ports"]
+        assert ports and all(str(p).startswith("127.0.0.1:") for p in ports)
+
+    def test_privacy_defaults(self):
+        # Nothing leaves the machine unless the user opts in: no Ollama cloud,
+        # no web_search tool (external search API), no update nudge.
+        services = self._compose()["services"]
+        ollama_env = services["ollama"]["environment"]
+        assert "OLLAMA_NO_CLOUD=${OLLAMA_NO_CLOUD:-1}" in ollama_env
+        env = services["jarvis"]["environment"]
+        default_tools = env["OPENJARVIS_DEFAULT_TOOLS"]
+        assert default_tools == "${OPENJARVIS_DEFAULT_TOOLS-think,calculator}"
+        assert "web_search" not in default_tools
+        assert env["OPENJARVIS_NO_UPDATE_CHECK"] == "1"
 
     def test_gpu_overrides_use_their_own_image_tag(self):
         import yaml

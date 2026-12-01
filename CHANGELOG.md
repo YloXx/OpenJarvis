@@ -151,6 +151,16 @@ schema keeps its passive `mining_session_id` column and `mining_stats` table
 so existing databases still open. `tests/test_mining_removed.py` fails if an
 upstream merge brings any of it back.
 
+**The Docker stack keeps everything local unless you opt in.** Ollama is no
+longer published on the host: it has no authentication and, bound to
+`0.0.0.0` in its container, accepts any `Host` header, so a web page could
+reach even the loopback mapping through DNS rebinding (verified). Host access
+is an opt-in override, `docker-compose.ollama-port.yml`. Ollama's cloud
+features are off (`OLLAMA_NO_CLOUD=1`), the agent's `web_search` tool (which
+sends queries to You.com or DuckDuckGo) is no longer a default tool in Docker
+(new `OPENJARVIS_DEFAULT_TOOLS`, which `config.toml` overrides), and the update
+check is disabled explicitly.
+
 **WebSocket API keys no longer appear in request URLs.** Browser clients now
 send a marked, base64url-encoded credential through
 `Sec-WebSocket-Protocol`; programmatic clients can continue to use an

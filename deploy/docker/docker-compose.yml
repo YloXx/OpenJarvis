@@ -47,6 +47,12 @@ services:
       # refuses to start on a non-loopback address without one. Compose fails
       # fast if it is unset (install.sh generates one into .env).
       OPENJARVIS_API_KEY: ${OPENJARVIS_API_KEY:?OPENJARVIS_API_KEY must be set (run ./install.sh or see deploy/docker/.env.example)}
+      # Agent tools when config.toml does not choose any. web_search is left
+      # out because it sends queries to an external search API (You.com,
+      # DuckDuckGo); add it here to opt in. An empty value disables all tools.
+      OPENJARVIS_DEFAULT_TOOLS: ${OPENJARVIS_DEFAULT_TOOLS-think,calculator}
+      # The image is updated with install.sh, not by the PyPI version nudge.
+      OPENJARVIS_NO_UPDATE_CHECK: "1"
     ports:
       # Loopback-only by default. Set OPENJARVIS_BIND=0.0.0.0 in .env to reach
       # the server from other machines (put TLS in front of it for anything
@@ -80,11 +86,15 @@ services:
     # Pinned to a fixed version + digest for reproducible deployments and
     # predictable rollbacks (#563). Bump deliberately, not implicitly via :latest.
     image: ollama/ollama:0.30.10@sha256:bfc9c6d53cc6989aa5131a6fde6b162b2802d4d337657f3253b5f69579bddeee
-    ports:
-      # Ollama has no authentication of its own, so it is only published on
-      # loopback (for host-side tooling). The jarvis container reaches it over
-      # the internal Compose network regardless of this mapping.
-      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    # No published port: Ollama has no authentication and, bound to 0.0.0.0
+    # in the container, accepts any Host header, so even a loopback mapping
+    # is reachable from a browser page via DNS rebinding. jarvis reaches it
+    # over the internal Compose network. For host-side tooling add
+    # docker-compose.ollama-port.yml (see docs/deployment/docker.md).
+    environment:
+      # Local-only by default: no Ollama cloud models or ollama.com
+      # cloud features. Set OLLAMA_NO_CLOUD=0 in .env to allow them.
+      - OLLAMA_NO_CLOUD=${OLLAMA_NO_CLOUD:-1}
     volumes:
       - ollama-models:/root/.ollama
     healthcheck:
