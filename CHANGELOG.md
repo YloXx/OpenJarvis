@@ -142,6 +142,15 @@ the offer silently did nothing.
 
 ### Security
 
+**Pearl crypto-mining is removed from this fork.** The `openjarvis.mining`
+package, the `jarvis mine` and `jarvis pearl` commands, the `[mining]` config
+section (now ignored with a warning), the `MinerRegistry`, the engine-discovery
+hook that registered a miner-backed vLLM engine from a sidecar file, the
+`mining-pearl-*` extras, scripts, docs and tests are gone. The telemetry
+schema keeps its passive `mining_session_id` column and `mining_stats` table
+so existing databases still open. `tests/test_mining_removed.py` fails if an
+upstream merge brings any of it back.
+
 **WebSocket API keys no longer appear in request URLs.** Browser clients now
 send a marked, base64url-encoded credential through
 `Sec-WebSocket-Protocol`; programmatic clients can continue to use an

@@ -89,35 +89,6 @@ def test_tunnel_status_reads_utf8_config(tmp_path: Path) -> None:
     assert "https://example.test" in result.output
 
 
-def test_mine_init_appends_to_utf8_config(tmp_path: Path) -> None:
-    config_path = tmp_path / "config.toml"
-    config_path.write_bytes(_NON_CP1252_COMMENT.encode("utf-8"))
-
-    result = CliRunner().invoke(
-        cli,
-        [
-            "mine",
-            "init",
-            "--provider",
-            "cpu-pearl",
-            "--wallet-address",
-            "prl1qtestingaddr",
-            "--pearld-rpc-url",
-            "http://127.0.0.1:44107",
-            "--pearld-rpc-user",
-            "rpcuser",
-            "--pearld-rpc-password-env",
-            "TEST_PEARLD_PASSWORD",
-        ],
-        env={"OPENJARVIS_CONFIG": str(config_path)},
-    )
-
-    assert result.exit_code == 0, result.output
-    text = _read_utf8(config_path)
-    assert text.startswith(_NON_CP1252_COMMENT)
-    assert "[mining]" in text
-
-
 def test_quickstart_writes_utf8_config(tmp_path: Path) -> None:
     config_path = tmp_path / "config.toml"
     hw = MagicMock()
