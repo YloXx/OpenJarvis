@@ -7,6 +7,7 @@ import logging
 import os
 from collections.abc import AsyncIterator, Sequence
 from typing import Any, Dict, List
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -52,6 +53,19 @@ class NIMEngine(InferenceEngine):
             timeout=timeout,
             headers=headers,
         )
+
+    def _unusable_without_key(self) -> bool:
+        """True for NVIDIA's hosted API when no ``NIM_API_KEY`` is set.
+
+        The hosted catalog answers ``/v1/models`` without a key, so probing it
+        made discovery report a healthy engine that cannot serve a single
+        request (and picked it as the default over a running Ollama). It also
+        meant every install contacted NVIDIA without being configured to.
+        """
+        if self._api_key:
+            return False
+        hostname = (urlsplit(self._host).hostname or "").lower()
+        return hostname == "api.nvidia.com" or hostname.endswith(".api.nvidia.com")
 
     def _get_headers(self) -> Dict[str, str]:
         """Get headers for requests, including auth if configured."""
@@ -256,6 +270,8 @@ class NIMEngine(InferenceEngine):
             raise
 
     def list_models(self) -> List[str]:
+        if self._unusable_without_key():
+            return []
         try:
             resp = self._client.get(
                 f"{self._api_prefix}/models",
@@ -273,6 +289,8 @@ class NIMEngine(InferenceEngine):
         return [m["id"] for m in data.get("data", [])]
 
     def health(self) -> bool:
+        if self._unusable_without_key():
+            return False
         try:
             resp = self._client.get(
                 f"{self._api_prefix}/health/ready",

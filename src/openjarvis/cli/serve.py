@@ -45,9 +45,15 @@ def _resolve_allowed_tools(config: object) -> tuple[set[str], bool]:
     ``tools.enabled`` is the canonical setting used by ``SystemBuilder`` and
     the interactive CLI.  ``agent.tools`` remains as a backward-compatible
     fallback, followed by the server's default tool set when neither is set.
+    ``OPENJARVIS_DEFAULT_TOOLS`` (comma-separated, may be empty) replaces that
+    built-in default set; the Docker stack uses it to leave ``web_search``,
+    which sends queries to an external search API, off unless opted in.
     """
     configured = config.tools.enabled or config.agent.tools
     if not configured:
+        env_default = os.environ.get("OPENJARVIS_DEFAULT_TOOLS")
+        if env_default is not None:
+            return {t.strip() for t in env_default.split(",") if t.strip()}, False
         return set(_DEFAULT_TOOLS), False
 
     if isinstance(configured, list):

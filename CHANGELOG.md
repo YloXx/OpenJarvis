@@ -10,6 +10,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+**One-command Docker install.** `deploy/docker/install.sh` creates
+`deploy/docker/.env` with a generated API key, builds the image, pulls the
+model with visible progress, starts the stack and waits for the health check
+(`--model`, `--gpu cpu|nvidia|rocm`, `--port`, `--lan`; safe to re-run as the
+update path). The Compose stack now pulls the served model in a one-shot
+`ollama-pull` job before starting the server (previously `jarvis` crash-looped
+until a model was pulled by hand), persists `~/.openjarvis` in a named volume,
+has a health check and log rotation, keeps the unauthenticated Ollama port on
+loopback, and reads every setting (model, port, bind address, cloud keys) from
+`.env`. Server images bundle the Anthropic and Google SDKs by default
+(`OPENJARVIS_EXTRAS` build argument), and a root `.dockerignore` keeps `.git`,
+local `.env` files and host `node_modules` out of the build context.
+
 **Apple Foundation Models (AFM 3)** — a new in-process `afm` engine drives
 Apple's `apple-fm-sdk` directly, with no HTTP hop and no second process whose
 CPU draw would land inside the same energy measurement window. Install with
@@ -67,6 +80,25 @@ stack with `mss`/`Pillow` fallbacks on other platforms. Adds the
 
 ### Fixed
 
+**CPU inference in Docker Desktop on a Mac was ~150x too slow.** Ollama starts
+one thread per VM CPU, and Docker Desktop's VM exposes the efficiency cores as
+ordinary CPUs; with threads on them a 2B model generated under 1 token/s on an
+M4 Pro instead of ~80. The Ollama engine now sends `num_thread` from
+`JARVIS_NUM_THREAD`, and `install.sh` sets it to the performance-core count on
+macOS.
+
+**NVIDIA's hosted NIM API was contacted, and picked, without a key.** NIM
+answers `/v1/models` without authentication, so engine discovery counted it as
+healthy on every install: the server polled `integrate.api.nvidia.com`, listed
+its catalog next to the local models, and chose `nim` as the fallback default
+engine ahead of a running Ollama. The hosted endpoint is now skipped unless
+`NIM_API_KEY` is set; self-hosted NIM (`NIM_HOST`) is probed as before.
+
+**Docker images build again.** All Dockerfiles pinned Rust 1.88 while the
+workspace requires 1.89 (`uuid` 1.27), so every image build failed in the
+native-extension step. The images now use the toolchain from
+`rust/rust-toolchain.toml`, and a test keeps the two in sync.
+
 **Apple Silicon energy was never measured, only modelled.**
 `telemetry/energy_apple.py` imported `AppleSiliconMonitor` from
 `zeus.device.soc.apple`; no such class has ever existed there. The import
@@ -109,6 +141,25 @@ prompt-token count.
 the offer silently did nothing.
 
 ### Security
+
+**Pearl crypto-mining is removed from this fork.** The `openjarvis.mining`
+package, the `jarvis mine` and `jarvis pearl` commands, the `[mining]` config
+section (now ignored with a warning), the `MinerRegistry`, the engine-discovery
+hook that registered a miner-backed vLLM engine from a sidecar file, the
+`mining-pearl-*` extras, scripts, docs and tests are gone. The telemetry
+schema keeps its passive `mining_session_id` column and `mining_stats` table
+so existing databases still open. `tests/test_mining_removed.py` fails if an
+upstream merge brings any of it back.
+
+**The Docker stack keeps everything local unless you opt in.** Ollama is no
+longer published on the host: it has no authentication and, bound to
+`0.0.0.0` in its container, accepts any `Host` header, so a web page could
+reach even the loopback mapping through DNS rebinding (verified). Host access
+is an opt-in override, `docker-compose.ollama-port.yml`. Ollama's cloud
+features are off (`OLLAMA_NO_CLOUD=1`), the agent's `web_search` tool (which
+sends queries to You.com or DuckDuckGo) is no longer a default tool in Docker
+(new `OPENJARVIS_DEFAULT_TOOLS`, which `config.toml` overrides), and the update
+check is disabled explicitly.
 
 **WebSocket API keys no longer appear in request URLs.** Browser clients now
 send a marked, base64url-encoded credential through

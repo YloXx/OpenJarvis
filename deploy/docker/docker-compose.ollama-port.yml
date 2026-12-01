@@ -1,0 +1,12 @@
+# Optional: publish Ollama's API on this machine for host-side tooling
+# (for example `ollama` CLI or another app on the host). Off by default:
+# Ollama has no authentication, and a web page can reach a loopback port
+# through DNS rebinding while this mapping exists. Use with:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.ollama-port.yml   (in .env)
+# or:
+#   docker compose -f docker-compose.yml -f docker-compose.ollama-port.yml up -d
+
+services:
+  ollama:
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"

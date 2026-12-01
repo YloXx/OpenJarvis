@@ -46,11 +46,47 @@ def test_agent_tools_remains_a_backward_compatible_fallback():
     assert explicit is True
 
 
-def test_serve_defaults_tools_when_no_selection_is_configured():
+def test_serve_defaults_tools_when_no_selection_is_configured(monkeypatch):
+    monkeypatch.delenv("OPENJARVIS_DEFAULT_TOOLS", raising=False)
+
     allowed, explicit = _resolve_allowed_tools(JarvisConfig())
 
     assert allowed == {"think", "calculator", "web_search"}
     assert explicit is False
+
+
+def test_default_tools_environment_replaces_builtin_defaults(monkeypatch):
+    # The Docker stack sets this to keep web_search (which sends queries to
+    # an external search API) off unless the user opts in. It is still the
+    # *default* set, so MCP tools are not filtered (explicit stays False).
+    monkeypatch.setenv("OPENJARVIS_DEFAULT_TOOLS", " think, calculator ")
+
+    allowed, explicit = _resolve_allowed_tools(JarvisConfig())
+
+    assert allowed == {"think", "calculator"}
+    assert explicit is False
+
+
+def test_default_tools_environment_can_disable_all_tools(monkeypatch):
+    monkeypatch.setenv("OPENJARVIS_DEFAULT_TOOLS", "")
+
+    allowed, explicit = _resolve_allowed_tools(JarvisConfig())
+
+    assert allowed == set()
+    assert explicit is False
+
+
+def test_configured_tools_take_precedence_over_default_tools_environment(
+    monkeypatch,
+):
+    monkeypatch.setenv("OPENJARVIS_DEFAULT_TOOLS", "think")
+    config = JarvisConfig()
+    config.tools.enabled = "web_search,calculator"
+
+    allowed, explicit = _resolve_allowed_tools(config)
+
+    assert allowed == {"web_search", "calculator"}
+    assert explicit is True
 
 
 def test_cors_environment_overrides_configured_defaults(monkeypatch):

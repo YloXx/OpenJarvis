@@ -207,25 +207,6 @@ class TestTelemetryStore:
         assert rows[0]["mining_session_id"] == "abc123"
         store.close()
 
-    def test_record_mining_stats_persists(self, tmp_path: Path) -> None:
-        from openjarvis.mining._stubs import MiningStats
-
-        store = TelemetryStore(tmp_path / "test.db")
-        store.record_mining_stats(
-            MiningStats(
-                provider_id="vllm-pearl",
-                shares_submitted=42,
-                shares_accepted=40,
-            )
-        )
-
-        snapshots = store.list_recent_mining_stats(limit=1)
-
-        assert snapshots[0]["provider_id"] == "vllm-pearl"
-        assert snapshots[0]["shares_submitted"] == 42
-        assert snapshots[0]["shares_accepted"] == 40
-        store.close()
-
 
 class TestTelemetryRecordFields:
     def test_tokens_per_joule_field_exists(self):
