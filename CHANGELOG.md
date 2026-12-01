@@ -80,6 +80,13 @@ stack with `mss`/`Pillow` fallbacks on other platforms. Adds the
 
 ### Fixed
 
+**NVIDIA's hosted NIM API was contacted, and picked, without a key.** NIM
+answers `/v1/models` without authentication, so engine discovery counted it as
+healthy on every install: the server polled `integrate.api.nvidia.com`, listed
+its catalog next to the local models, and chose `nim` as the fallback default
+engine ahead of a running Ollama. The hosted endpoint is now skipped unless
+`NIM_API_KEY` is set; self-hosted NIM (`NIM_HOST`) is probed as before.
+
 **Docker images build again.** All Dockerfiles pinned Rust 1.88 while the
 workspace requires 1.89 (`uuid` 1.27), so every image build failed in the
 native-extension step. The images now use the toolchain from

@@ -178,3 +178,55 @@ def test_health_falls_back_to_models(respx_mock) -> None:
     assert engine.health() is True
     assert models.called
     engine.close()
+
+
+_HOSTED = "https://integrate.api.nvidia.com"
+
+
+def _mock_hosted(respx_mock):
+    ready = respx_mock.get(f"{_HOSTED}/v1/health/ready").mock(
+        return_value=httpx.Response(404)
+    )
+    models = respx_mock.get(f"{_HOSTED}/v1/models").mock(
+        return_value=httpx.Response(200, json={"data": [{"id": "vendor/model"}]})
+    )
+    return ready, models
+
+
+def test_hosted_endpoint_without_key_is_not_probed(respx_mock, monkeypatch) -> None:
+    # NVIDIA's hosted catalog answers /v1/models without a key, but cannot
+    # serve a single request without one. Discovery must not count it as a
+    # healthy engine (it was picked as the default over a running Ollama)
+    # nor contact NVIDIA at all for a user who never configured NIM.
+    monkeypatch.delenv("NIM_API_KEY", raising=False)
+    monkeypatch.delenv("NIM_HOST", raising=False)
+    ready, models = _mock_hosted(respx_mock)
+    engine = NIMEngine()
+
+    assert engine.health() is False
+    assert engine.list_models() == []
+    assert not ready.called
+    assert not models.called
+    engine.close()
+
+
+def test_hosted_endpoint_with_key_is_probed(respx_mock, monkeypatch) -> None:
+    monkeypatch.setenv("NIM_API_KEY", "secret-token")
+    monkeypatch.delenv("NIM_HOST", raising=False)
+    _, models = _mock_hosted(respx_mock)
+    engine = NIMEngine()
+
+    assert engine.health() is True
+    assert engine.list_models() == ["vendor/model"]
+    assert models.calls.last.request.headers["Authorization"] == "Bearer secret-token"
+    engine.close()
+
+
+def test_self_hosted_endpoint_without_key_is_probed(respx_mock, monkeypatch) -> None:
+    monkeypatch.delenv("NIM_API_KEY", raising=False)
+    monkeypatch.setenv("NIM_HOST", _HOST)
+    respx_mock.get(f"{_HOST}/v1/health/ready").mock(return_value=httpx.Response(200))
+    engine = NIMEngine()
+
+    assert engine.health() is True
+    engine.close()
